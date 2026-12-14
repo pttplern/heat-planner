@@ -1,0 +1,637 @@
+<title>Bedroom heat planner</title>
+<meta name="claude:search" content="A Thai-language planning tool that simulates hourly heat at the bed of a bedridden patient in a non-air-conditioned Bangkok home. Pick a room type, tick low-cost fixes such as reflective film, cross ventilation, an exhaust fan or roof insulation, and see a 72-hour temperature chart, a cost-effectiveness ranking and a one-page room prescription. Resembles a building energy calculator crossed with a clinical chart.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a clinical-engineering planning tool shown to judges and home-care teams
+   IDEA a ward vital-signs chart, but for the room: the bed's temperature traced hour by hour, plus a prescription slip
+   PICTURE the 72-hour temperature-at-bed chart, before (heat red) vs after (cool blue), threshold band
+   COLOUR white ground, ink navy-black, heat red #d9381e, cool blue #1e63b5, pale amber threshold
+   TYPE IBM Plex Sans Thai 700 titles + 400 text
+   LAYOUT laptop: title row; left 360px room+controls, right KPI strip + big chart, ranking + prescription below. phone: title, chart, KPIs, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1318);--panel:light-dark(#f4f6f8,#171c23);--line:light-dark(#d9dee4,#2a313b);--ink:light-dark(#121a24,#e8edf2);--mute:light-dark(#566170,#9aa6b4);--hot:light-dark(#d9381e,#ff6b4f);--cool:light-dark(#1e63b5,#5aa2ff);--thr:light-dark(#fbe7b5,#4a3a12);--thrink:light-dark(#8a5a00,#f2c35a);--good:light-dark(#1d7a46,#4cc483)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto}
+h1{font-size:clamp(28px,3.4vw,42px);line-height:1.1;letter-spacing:-.01em;margin:0 0 6px;font-weight:700}
+h2{font-size:22px;line-height:1.25;margin:0 0 10px;font-weight:700}
+h3{font-size:17px;margin:0 0 8px;font-weight:600}
+p{margin:0 0 10px}
+.lead{color:var(--mute);max-width:70ch}
+.badge{display:inline-block;font-size:14px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--thr);color:var(--thrink);vertical-align:middle}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 24px}
+.grid{display:grid;grid-template-columns:360px minmax(0,1fr);gap:24px;margin-top:20px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.rooms{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.room{border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px 10px;text-align:left;font:inherit;font-size:14px;line-height:1.35;cursor:pointer;min-height:44px}
+.room b{display:block;font-size:15px}
+.room[aria-pressed=true]{border-color:var(--ink)}
+.diagram{height:190px;position:relative;margin:4px 0 6px}
+.diagram svg{position:absolute;inset:0;width:100%;height:100%}
+.roomdesc{font-size:14px;color:var(--mute);margin:0}
+.ms{list-style:none;margin:0;padding:0}
+.ms li{border-top:1px solid var(--line);padding:9px 0;display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 6px;align-items:start}
+.ms li.na{opacity:.45}
+.ms input[type=checkbox]{width:22px;height:22px;margin:2px 0 0;accent-color:var(--cool)}
+.ms label{font-weight:600;font-size:15px;line-height:1.35;cursor:pointer}
+.ms .sub{grid-column:2;font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.ms .sub input{width:76px;font:inherit;font-size:16px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.set{display:grid;gap:10px;margin-top:14px}
+.set label{font-size:14px;font-weight:600;display:block;margin-bottom:3px}
+.set select,.set input[type=number]{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hint{font-size:13px;color:var(--mute);margin-top:3px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button.b{font:inherit;font-size:15px;font-weight:600;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;min-height:44px}
+button.b.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 16px}
+[hidden]{display:none!important}
+.kpi{border-left:3px solid var(--line);padding:4px 0 4px 12px}
+.kpi .l{font-size:14px;color:var(--mute);line-height:1.35}
+.kpi .v{font-size:clamp(24px,2.6vw,32px);font-weight:700;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi .u{font-size:13px;color:var(--mute)}
+.kpi .v s{color:var(--hot);text-decoration:none;font-weight:600;font-size:.7em}
+.kpi .v em{font-style:normal;color:var(--cool)}
+.kpi .d{font-size:14px;font-weight:600;color:var(--good)}
+.chartbox{margin-top:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:6px 0}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.fig{position:relative;height:clamp(300px,38vw,420px)}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-family:inherit}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.45;padding:6px 9px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-110%);display:none}
+.wxl{font-size:13px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,640px);justify-content:center;gap:24px;margin-top:32px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:bottom}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{height:10px;background:var(--cool);border-radius:0 4px 4px 0;margin-top:5px;min-width:2px}
+.bar.neg{background:var(--line)}
+.rx{background:var(--bg);border:1.5px solid var(--ink);border-radius:10px;padding:18px 20px}
+.rxh{display:flex;justify-content:space-between;gap:10px;border-bottom:1.5px solid var(--ink);padding-bottom:8px;margin-bottom:10px}
+.rxh b{font-size:24px;line-height:1.2}
+.rxh span{font-size:13px;color:var(--mute);text-align:right}
+.rx ol{margin:0;padding-left:1.4em}
+.rx li{margin:0 0 10px;padding-left:4px}
+.rx li b{display:block}
+.rx .eff{font-size:14px;color:var(--mute)}
+.rx .tot{border-top:1px solid var(--line);padding-top:8px;margin-top:6px;font-weight:600;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rx .warn{font-size:13px;color:var(--mute);margin-top:10px}
+details{border-top:1px solid var(--line);padding:12px 0}
+summary{font-weight:600;font-size:17px;cursor:pointer}
+.method{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px 28px;font-size:15px;margin-top:10px}
+.method ul{margin:0;padding-left:1.1em}
+.refs{font-size:14px;color:var(--mute);padding-left:1.4em}
+.refs a{color:inherit;overflow-wrap:anywhere}
+.err{color:var(--hot);font-size:14px}
+body.rxonly .hide-rx{display:none}
+body.rxonly .grid{display:none}
+body.rxonly .two{margin-top:12px}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}.main{order:-1}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.rooms{grid-template-columns:1fr 1fr}.row2{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:no-preference){.bar{transition:width .3s}}
+</style>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>เครื่องมือเลือกวิธีลดความร้อนในห้องผู้ป่วยติดเตียง</h1>
+      <p class="lead">จำลองอุณหภูมิที่เตียงทุกชั่วโมงในสัปดาห์ร้อนของกรุงเทพฯ แล้วจัดอันดับวิธีปรับห้องต้นทุนต่ำตามความคุ้มค่า</p>
+    </div>
+    <span class="badge">ผลจำลองเบื้องต้น ยังไม่ได้วัดในบ้านจริง</span>
+  </div>
+
+  <div class="grid">
+    <aside class="panel hide-rx" aria-label="ตั้งค่า">
+      <h3>1. เลือกห้อง</h3>
+      <div class="rooms" id="rooms"></div>
+      <div class="diagram" id="diagram" aria-label="ภาพตัดห้อง"></div>
+      <p class="roomdesc" id="roomdesc"></p>
+
+      <h3 style="margin-top:16px">2. เลือกวิธีปรับ</h3>
+      <ul class="ms" id="ms"></ul>
+      <div class="btns"><button class="b" id="useplan">ใช้ชุดที่แนะนำ</button><button class="b" id="clear">ล้างทั้งหมด</button></div>
+
+      <div class="set">
+        <h3 style="margin:8px 0 0">3. ตั้งค่า</h3>
+        <div>
+          <label for="thr">เกณฑ์ "ร้อนเกิน" ที่เตียง (°C)</label>
+          <div class="row2"><select id="thrsel"><option value="30">30.0</option><option value="31.4" selected>31.4 (ค่าตั้งต้น)</option><option value="33">33.0</option><option value="c">กำหนดเอง</option></select><input type="number" id="thr" step="0.1" min="25" max="40" value="31.4"></div>
+          <div class="hint">31.4°C คือค่าบนสุดของช่วงที่ผู้สูงอายุไทยในศูนย์ดูแลรู้สึกสบาย [8] ไม่ใช่เกณฑ์ความปลอดภัย ควรให้แพทย์หรือนักกายภาพบำบัดกำหนด</div>
+        </div>
+        <div class="row2">
+          <div><label for="ac">แอร์ (ใช้คิดค่าไฟ)</label><select id="ac"><option value="none">ไม่มีแอร์</option><option value="night">เปิดกลางคืน 20:00-08:00</option><option value="all">เปิดทั้งวัน</option></select></div>
+          <div><label for="elec">ค่าไฟ (บาท/หน่วย)</label><input type="number" id="elec" step="0.01" min="0" value="4.20"></div>
+        </div>
+        <div>
+          <label for="epw">ข้อมูลอากาศ</label>
+          <input type="file" id="epw" accept=".epw">
+          <div class="hint" id="wxhint"></div>
+          <div class="err" id="wxerr"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="kpis" id="kpis"></div>
+      <div class="chartbox">
+        <div class="legend"><span><i style="background:var(--hot)"></i>ก่อนปรับ</span><span><i style="background:var(--cool)"></i>หลังปรับ</span><span><i style="background:var(--mute);height:1px"></i>อากาศนอกบ้าน</span><span><i style="background:var(--thr);height:10px"></i>เกินเกณฑ์</span></div>
+        <div class="fig" id="fig"><div class="tip" id="tip"></div></div>
+        <div class="wxl" id="wxl"></div>
+      </div>
+      <section class="hide-rx" style="margin-top:26px">
+        <h2>วิธีไหนคุ้มที่สุด เมื่อทำทีละอย่าง</h2>
+        <p class="lead" id="rankhead"></p>
+        <div class="scroll"><table id="rank"></table></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="two">
+    <section>
+      <div class="rx" id="rx"></div>
+      <div class="btns hide-rx"><button class="b pri" id="rxview">เปิดใบสั่งแบบเต็มหน้า</button></div>
+      <div class="btns" id="rxback" hidden><button class="b" id="rxclose">กลับไปหน้าเครื่องมือ</button></div>
+    </section>
+  </div>
+
+  <section class="hide-rx" style="margin-top:28px">
+    <details>
+      <summary>วิธีคิด ข้อสมมติ และการตรวจเทียบ</summary>
+      <div class="method">
+        <div>
+          <h3>แบบจำลอง</h3>
+          <ul>
+            <li>สมดุลความร้อนแบบก้อน (RC) คำนวณทุก 2 นาที: อากาศในห้อง มวลพื้นและเฟอร์นิเจอร์ ผนังภายนอก และหลังคา</li>
+            <li>แดดคำนวณจากตำแหน่งดวงอาทิตย์ที่ละติจูด 13.75°N แยกแดดตรงและแดดกระจายด้วยวิธี Erbs</li>
+            <li>อุณหภูมิที่เตียง = ค่าเฉลี่ยของอุณหภูมิอากาศกับอุณหภูมิการแผ่รังสีจากเพดาน ผนัง กระจก และพื้นที่ผู้ป่วยมองเห็น รวมแดดที่ส่องถึงเตียง</li>
+            <li>การระบายอากาศ: รั่วซึม + ลมทางเดียวและแรงลอยตัว (CIBSE) ช่องลมคนละฝั่งคิดจากความเร็วลมที่ลดลงในเมือง (35% ของลมสถานี)</li>
+            <li>ดัชนีความร้อนใช้สูตร NWS จากอุณหภูมิอากาศและความชื้นในห้อง แบ่งระดับตามกรมอุตุนิยมวิทยา (อันตราย 42.0-51.9°C) [7]</li>
+            <li>ค่าไฟแอร์: ตั้ง 26°C ค่า COP 3.0 ปิดหน้าต่างช่วงเปิดแอร์</li>
+          </ul>
+        </div>
+        <div>
+          <h3>การตรวจเทียบเบื้องต้น</h3>
+          <div class="scroll"><table id="valid"></table></div>
+          <p class="hint" style="margin-top:8px">ข้อมูลวัดจริงที่หาได้มีเพียงไม่กี่จุด ยังไม่มีข้อมูลรายชั่วโมงสำหรับตรวจเทียบเต็มรูปแบบ ผลเหมาะสำหรับเปรียบเทียบว่าวิธีไหนดีกว่า มากกว่าใช้ค่าองศาที่แน่นอน</p>
+          <h3 style="margin-top:12px">ข้อจำกัด</h3>
+          <ul>
+            <li>ไม่คิดเงาจากอาคารหรือต้นไม้รอบบ้าน</li>
+            <li>อากาศค่าตั้งต้นเป็นวันเฉลี่ยเดือนเมษายนทำซ้ำ ไม่ใช่วันร้อนจัด อัปโหลดไฟล์ EPW เพื่อใช้สัปดาห์ร้อนจริง</li>
+            <li>ราคาวัสดุเป็นราคาตัวอย่าง ยังไม่ได้ตรวจสอบจากร้านค้า แก้ได้ในช่องราคา</li>
+            <li>ไม่ใช่เครื่องมือวินิจฉัยหรือรักษา</li>
+          </ul>
+        </div>
+      </div>
+      <ol class="refs">
+        <li>Thai Meteorological Dept. normals 1991-2020 ผ่าน <a href="https://climatestotravel.com/climate/thailand/bangkok">Climates to Travel</a>: เมษายน ต่ำสุด 27.2°C สูงสุด 35.8°C ความชื้น 69% แดด 68%</li>
+        <li>SEI Asia. <a href="https://www.sei.org/perspectives/heat-low-income-communities-klongtoey/">Heat in low-income communities, Khlong Toey</a></li>
+        <li>Sudprasert, S. (2020). <a href="https://ph02.tci-thaijo.org/index.php/BUILT/article/download/242394/164759/843413">Thermal comfort and adaptive behaviors of the elderly in naturally ventilated houses</a>. BUILT 16.</li>
+        <li>Erbs, Klein & Duffie (1982). Estimation of the diffuse radiation fraction. Solar Energy 28(4).</li>
+        <li>CIBSE AM10 (2005). Natural ventilation in non-domestic buildings.</li>
+        <li><a href="https://climate.onebuilding.org/">Climate.OneBuilding.Org</a> ไฟล์อากาศ TMYx (EPW) สำหรับกรุงเทพฯ</li>
+        <li><a href="https://www.prachachat.net/hilight-prachachat/news-1515178">ระดับดัชนีความร้อนของกรมอุตุนิยมวิทยา</a> (ประชาชาติธุรกิจ)</li>
+        <li><a href="https://digital.car.chula.ac.th/chulaetd/72049">Thermal comfort preference of elderly in elderly care center in Thailand</a>. วิทยานิพนธ์ จุฬาฯ (2557)</li>
+      </ol>
+    </details>
+  </section>
+</div></div>
+
+<script>
+/* Simplified hourly room heat-balance model (lumped RC, 2-minute steps).
+   Preliminary simulation for comparing low-cost measures; not a validated building simulation. */
+(function (G) {
+'use strict';
+const RAD = Math.PI / 180, RHOCP = 1.2 * 1005;
+const LAT = 13.75, LON = 100.5, TZ = 7;
+
+/* ---------- sun & weather ---------- */
+function sunPos(doy, hourLocal) { // hourLocal = clock hour (mid-step), returns {cosZ, az(deg from N cw), alt}
+  const B = 2 * Math.PI * (doy - 81) / 364;
+  const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B); // minutes
+  const solarT = hourLocal + (4 * (LON - 15 * TZ) + eot) / 60;
+  const ha = 15 * (solarT - 12) * RAD;
+  const dec = 23.45 * Math.sin(2 * Math.PI * (284 + doy) / 365) * RAD;
+  const lat = LAT * RAD;
+  const cosZ = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha);
+  const alt = Math.asin(Math.max(-1, Math.min(1, cosZ)));
+  let az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) / RAD + 180;
+  return { cosZ, alt, az };
+}
+function erbsSplit(ghi, cosZ, doy) {
+  if (cosZ <= 0.02 || ghi <= 0) return { dni: 0, dhi: Math.max(0, ghi) };
+  const I0 = 1367 * (1 + 0.033 * Math.cos(2 * Math.PI * doy / 365));
+  const kt = Math.min(1, ghi / (I0 * cosZ));
+  let kd = kt <= 0.22 ? 1 - 0.09 * kt : kt <= 0.8 ? 0.9511 - 0.1604 * kt + 4.388 * kt ** 2 - 16.638 * kt ** 3 + 12.336 * kt ** 4 : 0.165;
+  const dhi = kd * ghi;
+  return { dni: Math.max(0, (ghi - dhi) / cosZ), dhi };
+}
+/* Built-in typical April day: TMD-based 1991-2020 normals (min 27.2, max 35.8, RH 69%, sunshine 68%).
+   One average day repeated; solar = Haurwitz clear sky x 0.72. Wind = approximate diurnal profile. */
+function typicalApril(days) {
+  const doy = 105, Tmin = 27.2, Tmax = 35.8, Td = 25.0, kc = 0.72, out = [];
+  for (let d = 0; d < days; d++) for (let h = 0; h < 24; h++) {
+    let T;
+    if (h >= 6 && h <= 15) T = Tmin + (Tmax - Tmin) * (1 - Math.cos(Math.PI * (h - 6) / 9)) / 2;
+    else { const t = h > 15 ? h - 15 : h + 9; T = Tmax - (Tmax - Tmin) * (1 - Math.cos(Math.PI * t / 15)) / 2; }
+    const s = sunPos(doy, h + 0.5);
+    const ghi = s.cosZ > 0 ? kc * 1098 * s.cosZ * Math.exp(-0.057 / s.cosZ) : 0;
+    const sp = erbsSplit(ghi, s.cosZ, doy);
+    const ws = 1.6 + 1.6 * Math.max(0, Math.sin(Math.PI * (h - 9) / 12));
+    out.push({ doy, hour: h, T, Td, ghi, dni: sp.dni, dhi: sp.dhi, ws });
+  }
+  return out;
+}
+function parseEPW(text) {
+  const lines = text.split(/\r?\n/), rows = [];
+  for (let i = 8; i < lines.length; i++) {
+    const f = lines[i].split(','); if (f.length < 22) continue;
+    const mo = +f[1], dy = +f[2], hr = +f[3];
+    const doy = Math.round((Date.UTC(2001, mo - 1, dy) - Date.UTC(2001, 0, 0)) / 864e5);
+    rows.push({ doy, hour: hr - 1, T: +f[6], Td: +f[7], ghi: Math.max(0, +f[13]), dni: Math.max(0, +f[14]), dhi: Math.max(0, +f[15]), ws: Math.max(0, +f[21]) });
+  }
+  if (rows.length < 24 * 10) throw new Error('ไฟล์ EPW ไม่ครบ');
+  let best = 0, bestSum = -1e9; // hottest 7 days
+  for (let s = 0; s + 168 <= rows.length; s += 24) { let sum = 0; for (let k = 0; k < 168; k++) sum += rows[s + k].T; if (sum > bestSum) { bestSum = sum; best = s; } }
+  const start = Math.max(0, best - 72);
+  return { rows: rows.slice(start, best + 168), warmHours: best - start, label: 'สัปดาห์ร้อนที่สุดในไฟล์ (เริ่มวันที่ ' + rows[best].doy + ' ของปี)' };
+}
+function weatherBuiltIn() { return { rows: typicalApril(10), warmHours: 72, label: 'วันปกติเดือนเมษายน กรุงเทพฯ (ค่าปกติ 1991-2020) ทำซ้ำ 7 วัน' }; }
+
+function surfIrr(w, s, tiltDeg, azDeg) { // tilt 0 = horizontal, 90 = wall; az from N clockwise
+  const b = tiltDeg * RAD;
+  let cosI = 0;
+  if (s.cosZ > 0) { const zen = Math.acos(s.cosZ); cosI = Math.cos(zen) * Math.cos(b) + Math.sin(zen) * Math.sin(b) * Math.cos((s.az - azDeg) * RAD); }
+  const beam = w.dni * Math.max(0, cosI);
+  return { total: beam + w.dhi * (1 + Math.cos(b)) / 2 + w.ghi * 0.2 * (1 - Math.cos(b)) / 2, beam };
+}
+const es = T => 6.112 * Math.exp(17.62 * T / (243.12 + T));
+function heatIndex(T, RH) { // NWS Rothfusz, °C in/out
+  const F = T * 9 / 5 + 32;
+  let HI = 0.5 * (F + 61 + (F - 68) * 1.2 + RH * 0.094);
+  if ((HI + F) / 2 >= 80) {
+    HI = -42.379 + 2.04901523 * F + 10.14333127 * RH - 0.22475541 * F * RH - 6.83783e-3 * F * F - 5.481717e-2 * RH * RH + 1.22874e-3 * F * F * RH + 8.5282e-4 * F * RH * RH - 1.99e-6 * F * F * RH * RH;
+    if (RH < 13 && F >= 80 && F <= 112) HI -= (13 - RH) / 4 * Math.sqrt((17 - Math.abs(F - 95)) / 17);
+    else if (RH > 85 && F >= 80 && F <= 87) HI += (RH - 85) / 10 * (87 - F) / 5;
+  }
+  return (HI - 32) * 5 / 9;
+}
+
+/* ---------- rooms ---------- */
+const ROOMS = {
+  A: { name: 'ห้องใต้หลังคาเมทัลชีท', short: 'หลังคาเมทัลชีท ไม่มีฝ้า',
+       desc: 'บ้านชั้นเดียวหรือห้องชั้นบน 3.5 x 4 ม. สูง 2.6 ม. ผนังอิฐฉาบ หน้าต่างทิศตะวันตก 1.2 ตร.ม. หลังคาเมทัลชีทไม่มีฝ้า',
+       floor: 14, height: 2.6, roof: true, roofArea: 14, ground: true,
+       walls: [{ az: 270, area: 10.4 - 1.2 }, { az: 0, area: 9.1 }],
+       win: { az: 270, area: 1.2 }, openArea: 1.0, openH: 1.0, infil: 8.0, infilAC: 1.5, mass: 5.1e6, massHA: 150 },
+  B: { name: 'ห้องตึกแถวหันทิศตะวันตก', short: 'ตึกแถวชั้นกลาง หน้าต่างบานใหญ่',
+       desc: 'ชั้น 2 ของตึกแถว 4 x 5 ม. สูง 3 ม. ด้านหน้าทิศตะวันตกเป็นผนังอิฐฉาบ หน้าต่างกระจก 3.4 ตร.ม. พื้นและเพดานเป็นพื้นคอนกรีต',
+       floor: 20, height: 3.0, roof: false, roofArea: 0, ground: false,
+       walls: [{ az: 270, area: 12 - 3.36 }],
+       win: { az: 270, area: 3.36 }, openArea: 1.5, openH: 1.4, infil: 3.0, infilAC: 1.0, mass: 12.8e6, massHA: 340 },
+};
+
+/* ---------- measures ---------- */
+const MEASURES = [
+  { id: 'bed', name: 'ย้ายเตียงออกจากผนังร้อนและแดดส่อง', short: 'ย้ายเตียง', rooms: 'AB', unit: 'ครั้ง', qty: () => 1, price: 0,
+    note: 'ย้ายเตียงไปฝั่งผนังภายใน ห่างหน้าต่างทิศตะวันตก ไม่ให้แดดบ่ายส่องถึงตัวผู้ป่วย' },
+  { id: 'film', name: 'ฟิล์มหรือม่านสะท้อนความร้อนที่หน้าต่าง', short: 'ฟิล์ม/ม่านสะท้อนความร้อน', rooms: 'AB', unit: 'ตร.ม.', qty: r => r.win.area, price: 400,
+    note: 'ลดความร้อนจากแดดที่ผ่านกระจก (ค่า SHGC จาก 0.70 เหลือ 0.30)' },
+  { id: 'cross', name: 'เปิดช่องลมฝั่งตรงข้ามให้ลมไหลผ่าน', short: 'ช่องลมคนละฝั่ง', rooms: 'AB', unit: 'จุด', qty: () => 1, price: 500,
+    note: 'เปิดประตูหรือหน้าต่างอีกฝั่ง หรือติดช่องลมพร้อมมุ้งลวด ให้ลมเข้าออกคนละด้าน' },
+  { id: 'fan', name: 'พัดลมระบายอากาศดูดลมร้อนออก', short: 'พัดลมระบายอากาศ', rooms: 'AB', unit: 'ตัว', qty: () => 1, price: 1200,
+    note: 'พัดลมติดผนัง 600 ลบ.ม./ชม. 30 วัตต์ เปิดตลอดวัน' },
+  { id: 'ins', name: 'ฉนวนกันความร้อนใต้หลังคา', short: 'ฉนวนใต้หลังคา', rooms: 'A', unit: 'ตร.ม.', qty: r => r.roofArea, price: 150,
+    note: 'แผ่นฉนวนพร้อมฟอยล์ใต้แผ่นหลังคาเหนือห้อง (ค่าความต้านทานความร้อนเพิ่ม 1.6 ตร.ม.·K/W)' },
+  { id: 'paint', name: 'สีสะท้อนความร้อนบนหลังคา', short: 'สีสะท้อนความร้อน', rooms: 'A', unit: 'ตร.ม.', qty: r => r.roofArea * 1.15, price: 120,
+    note: 'ทาสีขาวสะท้อนความร้อนบนหลังคาเหนือห้อง (ค่าดูดกลืนแดดจาก 0.80 เหลือ 0.35)' },
+  { id: 'night', name: 'เปิดหน้าต่าง/พัดลมเฉพาะเมื่อข้างนอกเย็นกว่าในห้อง', short: 'เปิดรับลมเฉพาะตอนข้างนอกเย็นกว่า', rooms: 'AB', unit: 'ครั้ง', qty: () => 1, price: 0,
+    note: 'ปิดหน้าต่างและปิดพัดลมระบายอากาศช่วงบ่ายที่ข้างนอกร้อนกว่า แล้วเปิดตอนเย็นถึงเช้า' },
+];
+
+/* ---------- simulation ---------- */
+function simulate(roomKey, on, wx, opt = {}) {
+  const r = ROOMS[roomKey], has = id => on.includes(id) && MEASURES.find(m => m.id === id).rooms.includes(roomKey);
+  const V = r.floor * r.height, Ca = V * RHOCP * 5;
+  const shgc = has('film') ? 0.30 : 0.70, Ug = 5.8, alphaRoof = has('paint') ? 0.35 : 0.80;
+  const Rins = has('ins') ? 1.6 : 0, hri = 6.0, hci = 2.5, roofMix = 0.4; // underside total / convective; share of under-roof warm air reaching the occupied zone
+  const Uin = 1 / (Rins + 1 / hri);
+  const Rw = 0.165, Cw = 186e3; // brick 100 mm plastered
+  const bedNear = !has('bed');
+  // view factors from the bed: ceiling/roof, exterior wall, glass, floor & furniture (mass), interior partitions (~air temp)
+  const VF = r.roof ? (bedNear ? { c: 0.35, w: 0.22, g: 0.10, m: 0.33, p: 0 } : { c: 0.35, w: 0.06, g: 0.03, m: 0.33, p: 0.23 })
+                    : (bedNear ? { c: 0.30, w: 0.22, g: 0.16, m: 0.32, p: 0 } : { c: 0.30, w: 0.06, g: 0.04, m: 0.32, p: 0.28 });
+  const ac = opt.ac || null; // {set:26, cop:3, hours:[...]}
+  let Ta = 30, Tm = 30, Tw = r.walls.map(() => 30);
+  const dt = 120, steps = 3600 / dt, res = [];
+  const rows = wx.rows, warm = wx.warmHours;
+  for (let i = 0; i < rows.length; i++) {
+    const w = rows[i], s = sunPos(w.doy, w.hour + 0.5);
+    const vSite = 0.35 * w.ws, ho = 8 + 4 * vSite;
+    const To = w.T;
+    // roof
+    let qRoofConv = 0, qRoofRad = 0, Tceil = null;
+    const Ih = surfIrr(w, s, 0, 0).total;
+    const Tsa_roof = To + (alphaRoof * Ih) / ho - 3.0;
+    // window
+    const iw = surfIrr(w, s, 90, r.win.az);
+    const qSolWin = shgc * r.win.area * iw.total;
+    // ventilation (m3/s)
+    const infil = r.infil * V / 3600;
+    const single0 = 0.025 * r.openArea * Math.max(0.3, vSite); // single-sided wind (CIBSE)
+    const cross = has('cross') ? 0.6 * (r.openArea * 0.7) * Math.max(0.3, vSite) * 0.707 : 0;
+    const fanQ = has('fan') ? 600 / 3600 : 0;
+    // internal gains
+    const qInt = (w.hour >= 18 && w.hour <= 22) ? 220 : 120;
+    let acLoadWh = 0, hiSum = 0;
+    for (let k = 0; k < steps; k++) {
+      // roof (quasi-steady, light sheet)
+      if (r.roof) {
+        const Tr = (ho * Tsa_roof + Uin * Ta) / (ho + Uin);
+        const q = Uin * (Tr - Ta) * r.roofArea; // W into room
+        Tceil = Ta + q / r.roofArea / hri;
+        qRoofConv = roofMix * q * hci / hri; qRoofRad = q * (1 - hci / hri);
+      } else Tceil = Tm;
+      const acOn = ac && ac.hours.includes(w.hour);
+      let open = !acOn;
+      if (has('night') && To > Ta) open = false;
+      const infilNow = (acOn ? r.infilAC : r.infil) * V / 3600;
+      const stack = 0.2 * r.openArea * Math.sqrt(9.81 * r.openH * Math.abs(Ta - To) / (Ta + 273));
+      const Q = infilNow + (open ? single0 + stack + cross + fanQ : 0);
+      // walls
+      let qWallAir = 0;
+      r.walls.forEach((wl, j) => {
+        const I = surfIrr(w, s, 90, wl.az).total;
+        const Tsa = To + 0.7 * I / ho;
+        const Ro = 1 / ho + Rw / 2, Ri = Rw / 2 + 1 / 8;
+        const qo = (Tsa - Tw[j]) / Ro, qi = (Tw[j] - Ta) / Ri;
+        Tw[j] += dt * wl.area * (qo - qi) / (wl.area * Cw);
+        qWallAir += qi * wl.area;
+      });
+      const qWin = Ug * r.win.area * (To - Ta);
+      const qVent = RHOCP * Q * (To - Ta);
+      const qMass = r.massHA * (Tm - Ta);
+      let qAir = qRoofConv + qWallAir + qWin + qVent + qMass + 0.3 * qSolWin + 0.6 * qInt;
+      const qGround = r.ground ? (r.floor / 1.5) * (30 - Tm) : 0;
+      const qM = -qMass + qRoofRad + 0.7 * qSolWin + 0.4 * qInt + qGround;
+      let TaNew = Ta + dt * qAir / Ca;
+      if (acOn && TaNew > ac.set) { acLoadWh += (TaNew - ac.set) * Ca / 3600; TaNew = ac.set; }
+      Ta = TaNew; Tm += dt * qM / r.mass;
+    }
+    if (i < warm) continue;
+    // radiant temps at bed
+    const Tsi = Tw.length ? Tw.reduce((a, t) => a + (Ta + (t - Ta) * (1 / 8) / (Rw / 2 + 1 / 8)), 0) / Tw.length : Ta;
+    const Tg = Ta + (Ug / 8) * (To - Ta) + (has('film') ? 0.30 : 0.08) * iw.total / (ho + 8);
+    let mrt = VF.c * Tceil + VF.w * Tsi + VF.g * Tg + VF.m * Tm + VF.p * Ta;
+    if (bedNear) mrt += 0.018 * shgc * iw.beam;
+    const Top = (Ta + mrt) / 2;
+    const ea = es(w.Td), rhIn = Math.min(100, 100 * ea / es(Ta));
+    res.push({ h: w.hour, To, Ta, Top, mrt, Tceil, rh: rhIn, hi: heatIndex(Ta, rhIn), acWh: acLoadWh, fanOn: has('fan') });
+  }
+  return res;
+}
+
+function summarize(res, thr, opt = {}) {
+  const days = res.length / 24;
+  let over = 0, dh = 0, mx = -99, hi33 = 0, hi42 = 0, acWh = 0, sumT = 0;
+  res.forEach(x => { if (x.Top > thr) { over++; dh += x.Top - thr; } mx = Math.max(mx, x.Top); if (x.hi >= 33) hi33++; if (x.hi >= 42) hi42++; acWh += x.acWh; sumT += x.Top; });
+  const k = 7 / days;
+  return { overWk: over * k, dhWk: dh * k, max: mx, mean: sumT / res.length, hi33Wk: hi33 * k, hi42Wk: hi42 * k, acKWhWk: acWh * k / 1000 };
+}
+
+function cost(m, roomKey, prices) { const r = ROOMS[roomKey]; const p = prices[m.id] ?? m.price; return Math.round(p * m.qty(r)); }
+
+/* Rank measures alone, then build a greedy plan (best cut in hours-over per baht; free first). */
+function analyse(roomKey, wx, thr, prices, set = { ac: null }) {
+  const avail = MEASURES.filter(m => m.rooms.includes(roomKey));
+  const base = summarize(simulate(roomKey, [], wx), thr);
+  const alone = avail.map(m => {
+    const s = summarize(simulate(roomKey, [m.id], wx), thr), c = cost(m, roomKey, prices);
+    return { m, s, cost: c, cut: base.overWk - s.overWk, cutDH: base.dhWk - s.dhWk };
+  });
+  const plan = []; let chosen = [], cur = base;
+  for (;;) {
+    let best = null;
+    for (const m of avail) {
+      if (chosen.includes(m.id)) continue;
+      const s = summarize(simulate(roomKey, [...chosen, m.id], wx), thr), c = cost(m, roomKey, prices);
+      const cutDH = cur.dhWk - s.dhWk, cut = cur.overWk - s.overWk;
+      if (cutDH <= 2) continue;
+      const score = c === 0 ? 1e9 + cutDH : cutDH / c;
+      if (!best || score > best.score) best = { m, s, c, cut, cutDH, score };
+    }
+    if (!best) break;
+    chosen.push(best.m.id); plan.push({ m: best.m, cost: best.c, cut: best.cut, cutDH: best.cutDH, after: best.s }); cur = best.s;
+  }
+  return { base, alone, plan };
+}
+
+G.HeatModel = { ROOMS, MEASURES, simulate, summarize, analyse, cost, weatherBuiltIn, parseEPW, heatIndex };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+{
+const M = window.HeatModel;
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 0) => v.toLocaleString('th-TH', { minimumFractionDigits: d, maximumFractionDigits: d });
+const ALLH = [...Array(24).keys()], NIGHTH = [20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7];
+const S = { room: 'A', on: [], thr: 31.4, ac: 'none', elec: 4.2, prices: {}, wx: M.weatherBuiltIn() };
+M.MEASURES.forEach(m => S.prices[m.id] = m.price);
+let cache = null;
+
+function acOpt() { return S.ac === 'none' ? null : { set: 26, hours: S.ac === 'all' ? ALLH : NIGHTH }; }
+function avail() { return M.MEASURES.filter(m => m.rooms.includes(S.room)); }
+
+function renderRooms() {
+  $('rooms').innerHTML = Object.entries(M.ROOMS).map(([k, r]) => `<button class="room" data-k="${k}" aria-pressed="${k === S.room}"><b>ห้อง ${k}</b>${r.short}</button>`).join('');
+  $('roomdesc').textContent = M.ROOMS[S.room].desc;
+}
+function renderMeasures() {
+  const r = M.ROOMS[S.room];
+  $('ms').innerHTML = M.MEASURES.map(m => {
+    const ok = m.rooms.includes(S.room), c = ok ? M.cost(m, S.room, S.prices) : 0;
+    return `<li class="${ok ? '' : 'na'}"><input type="checkbox" id="m_${m.id}" data-id="${m.id}" ${S.on.includes(m.id) ? 'checked' : ''} ${ok ? '' : 'disabled'}>
+      <label for="m_${m.id}">${m.name}</label>
+      <div class="sub">${ok ? (m.price === 0 && m.id !== 'cross' ? 'ไม่มีค่าวัสดุ' : `<span>ราคาตัวอย่าง <input type="number" min="0" step="10" data-p="${m.id}" value="${S.prices[m.id]}" aria-label="ราคาต่อ${m.unit}"> บาท/${m.unit}</span><span>รวม ${fmt(c)} บาท</span>`) : 'ใช้กับห้อง A เท่านั้น'}</div></li>`;
+  }).join('');
+}
+
+function analyseAll() {
+  const ac = acOpt();
+  const a = M.analyse(S.room, S.wx, S.thr, S.prices);
+  let acBase = null;
+  if (ac) {
+    acBase = M.summarize(M.simulate(S.room, [], S.wx, { ac }), S.thr).acKWhWk;
+    a.alone.forEach(x => x.acSave = acBase - M.summarize(M.simulate(S.room, [x.m.id], S.wx, { ac }), S.thr).acKWhWk);
+  }
+  cache = { a, acBase, base: M.simulate(S.room, [], S.wx) };
+}
+
+function kpis(sb, sc, acCur) {
+  const t = fmt(S.thr, 1);
+  const tile = (l, b, c, unit, d, deltaTxt) => `<div class="kpi"><div class="l">${l}</div><div class="v">${S.on.length ? `<s>${b}</s> → <em>${c}</em>` : b}</div>${unit ? `<div class="u">${unit}</div>` : ''}${S.on.length && deltaTxt ? `<div class="d">${deltaTxt}</div>` : ''}</div>`;
+  const dhCut = sb.dhWk > 0 ? Math.round(100 * (sb.dhWk - sc.dhWk) / sb.dhWk) : 0;
+  let last;
+  if (cache.acBase !== null) {
+    const kwh = cache.acBase - acCur, baht = kwh * 30 / 7 * S.elec;
+    last = tile('ค่าไฟแอร์ต่อเดือน (ประมาณ)', fmt(cache.acBase / 3 * 30 / 7 * S.elec), fmt(acCur / 3 * 30 / 7 * S.elec), 'บาท', 0, kwh > 0 ? `ประหยัด ~${fmt(baht / 3)} บาท/เดือน` : '');
+  } else last = tile('ความร้อนเกินเกณฑ์รวม (องศา-ชม./สัปดาห์)', fmt(sb.dhWk), fmt(sc.dhWk), '', 0, dhCut > 0 ? `ลดลง ${dhCut}%` : '');
+  $('kpis').innerHTML =
+    tile(`เวลาที่เตียงร้อนเกิน ${t}°C`, fmt(sb.overWk), fmt(sc.overWk), 'ชม./สัปดาห์', 0, sb.overWk > sc.overWk ? `ลดลง ${fmt(sb.overWk - sc.overWk)} ชม.` : '') +
+    tile('อุณหภูมิสูงสุดที่เตียง', fmt(sb.max, 1), fmt(sc.max, 1), '°C', 1, sb.max > sc.max ? `ลดลง ${fmt(sb.max - sc.max, 1)}°C` : '') +
+    tile('ดัชนีความร้อนระดับอันตราย (42°C ขึ้นไป)', fmt(sb.hi42Wk), fmt(sc.hi42Wk), 'ชม./สัปดาห์', 0, sb.hi42Wk > sc.hi42Wk ? `ลดลง ${fmt(sb.hi42Wk - sc.hi42Wk)} ชม.` : '') + last;
+}
+
+let chartData = null;
+function drawChart() {
+  const fig = $('fig'); if (!chartData) return;
+  const W = fig.clientWidth, H = fig.clientHeight, L = 44, R = 14, T = 14, B = 36;
+  const { base, cur } = chartData, n = Math.min(72, base.length);
+  const b = base.slice(0, n), c = cur.slice(0, n);
+  const vals = b.flatMap((x, i) => [x.Top, x.To, c[i].Top]).concat([S.thr]);
+  const lo = Math.floor(Math.min(...vals) / 2) * 2 - 1, hi = Math.ceil(Math.max(...vals) / 2) * 2 + 1;
+  const X = i => L + (W - L - R) * i / (n - 1), Y = v => T + (H - T - B) * (hi - v) / (hi - lo);
+  const path = (arr, k) => arr.map((x, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x[k]).toFixed(1)).join('');
+  let g = '';
+  for (let i = 0; i < n; i++) if (b[i].h >= 18 || b[i].h < 6) g += `<rect x="${X(Math.max(0, i - 0.5))}" y="${T}" width="${(W - L - R) / (n - 1)}" height="${H - T - B}" fill="var(--panel)"/>`;
+  g += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${Math.max(0, Y(S.thr) - T)}" fill="var(--thr)" opacity=".55"/>`;
+  const step = (hi - lo) > 14 ? 4 : 2;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="13" fill="var(--mute)">${v}°</text>`;
+  const every = W < 520 ? 12 : 6;
+  b.forEach((x, i) => { if (x.h % every === 0) g += `<text x="${X(i)}" y="${H - B + 18}" text-anchor="middle" font-size="13" fill="var(--mute)">${String(x.h).padStart(2, '0')}:00</text>`; if (x.h === 12) g += `<text x="${X(i)}" y="${H - 4}" text-anchor="middle" font-size="13" fill="var(--ink)" font-weight="600">วันที่ ${Math.floor(i / 24) + 1}</text>`; });
+  g += `<line x1="${L}" x2="${W - R}" y1="${Y(S.thr)}" y2="${Y(S.thr)}" stroke="var(--thrink)" stroke-dasharray="4 3"/><text x="${W - R - 4}" y="${Y(S.thr) - 6}" text-anchor="end" font-size="13" fill="var(--thrink)" font-weight="600">เกณฑ์ ${fmt(S.thr, 1)}°C</text>`;
+  g += `<path d="${path(b, 'To')}" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="2 3"/>`;
+  g += `<path d="${path(b, 'Top')}" fill="none" stroke="var(--hot)" stroke-width="2.5"/>`;
+  if (S.on.length) g += `<path d="${path(c, 'Top')}" fill="none" stroke="var(--cool)" stroke-width="2.5"/>`;
+  const im = b.reduce((a, x, i) => x.Top > b[a].Top ? i : a, 0);
+  g += `<circle cx="${X(im)}" cy="${Y(b[im].Top)}" r="4.5" fill="var(--hot)" stroke="var(--bg)" stroke-width="2"/><text x="${X(im) + (X(im) > W - 140 ? -8 : 8)}" y="${Y(b[im].Top) - 8}" text-anchor="${X(im) > W - 140 ? 'end' : 'start'}" font-size="14" font-weight="700" fill="var(--hot)">${fmt(b[im].Top, 1)}°C</text>`;
+  if (S.on.length) { const ic = c.reduce((a, x, i) => x.Top > c[a].Top ? i : a, 0); g += `<circle cx="${X(ic)}" cy="${Y(c[ic].Top)}" r="4.5" fill="var(--cool)" stroke="var(--bg)" stroke-width="2"/><text x="${X(ic) + (X(ic) > W - 140 ? -8 : 8)}" y="${Y(c[ic].Top) + 20}" text-anchor="${X(ic) > W - 140 ? 'end' : 'start'}" font-size="14" font-weight="700" fill="var(--cool)">${fmt(c[ic].Top, 1)}°C</text>`; }
+  g += `<line id="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--ink)" stroke-width="1" opacity="0"/>`;
+  const svg = fig.querySelector('svg') || fig.insertBefore(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), fig.firstChild);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `กราฟอุณหภูมิที่เตียง 72 ชั่วโมง สูงสุดก่อนปรับ ${fmt(b[im].Top, 1)} องศา`);
+  svg.innerHTML = g;
+  svg.onpointermove = e => {
+    const rct = svg.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - rct.left - L) / (W - L - R) * (n - 1))));
+    const tip = $('tip'), cx = svg.querySelector('#cx');
+    cx.setAttribute('x1', X(i)); cx.setAttribute('x2', X(i)); cx.setAttribute('opacity', '.35');
+    tip.style.display = 'block'; tip.style.left = X(i) + 'px'; tip.style.top = Y(Math.max(b[i].Top, c[i].Top)) + 'px';
+    tip.textContent = '';
+    [`วันที่ ${Math.floor(i / 24) + 1} เวลา ${String(b[i].h).padStart(2, '0')}:00`, `ก่อนปรับ ${fmt(b[i].Top, 1)}°C`].concat(S.on.length ? [`หลังปรับ ${fmt(c[i].Top, 1)}°C`] : []).concat([`นอกบ้าน ${fmt(b[i].To, 1)}°C`])
+      .forEach((t, k) => { const d = document.createElement('div'); d.textContent = t; if (k === 0) d.style.fontWeight = 600; tip.appendChild(d); });
+  };
+  svg.onpointerleave = () => { $('tip').style.display = 'none'; const cx = svg.querySelector('#cx'); if (cx) cx.setAttribute('opacity', '0'); };
+}
+const ro = new ResizeObserver(() => { drawChart(); drawDiagram(); }); ro.observe($('fig')); ro.observe($('diagram'));
+
+function drawDiagram() {
+  const box = $('diagram'), W = box.clientWidth, H = box.clientHeight, on = id => S.on.includes(id);
+  const A = S.room === 'A';
+  const x0 = W * 0.2, x1 = W * 0.86, fy = H - 28, cy = A ? H * 0.34 : H * 0.28, wy0 = fy - (fy - cy) * 0.78, wy1 = fy - (fy - cy) * 0.3;
+  let g = `<defs><pattern id="hat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--thrink)" stroke-width="2"/></pattern></defs>`;
+  // sun & rays from west (left)
+  g += `<circle cx="${W * 0.07}" cy="${H * 0.18}" r="11" fill="#f2b51d"/>`;
+  for (let k = 0; k < 3; k++) { const yy = wy0 + (wy1 - wy0) * (k + 0.5) / 3; g += `<line x1="${W * 0.1}" y1="${H * 0.22 + k * 6}" x2="${x0 - 2}" y2="${yy}" stroke="#f2b51d" stroke-width="2" stroke-dasharray="5 4"/>`; }
+  g += `<line x1="0" x2="${W}" y1="${fy}" y2="${fy}" stroke="var(--mute)" stroke-width="2"/>`;
+  if (A) {
+    g += `<polyline points="${x0 - 16},${cy + 8} ${(x0 + x1) / 2},${cy - 22} ${x1 + 16},${cy + 8}" fill="none" stroke="${on('paint') ? '#f7f7f7' : 'var(--mute)'}" stroke-width="5" stroke-linejoin="round"/>`;
+    if (on('paint')) g += `<polyline points="${x0 - 16},${cy + 8} ${(x0 + x1) / 2},${cy - 22} ${x1 + 16},${cy + 8}" fill="none" stroke="var(--ink)" stroke-width="1"/>`;
+    if (on('ins')) g += `<polygon points="${x0},${cy + 10} ${(x0 + x1) / 2},${cy - 14} ${x1},${cy + 10} ${x1},${cy + 18} ${(x0 + x1) / 2},${cy - 6} ${x0},${cy + 18}" fill="url(#hat)"/>`;
+  } else {
+    g += `<rect x="${x0 - 6}" y="${cy - 10}" width="${x1 - x0 + 12}" height="10" fill="var(--mute)"/><rect x="${x0 - 6}" y="${fy}" width="${x1 - x0 + 12}" height="8" fill="var(--mute)"/>`;
+  }
+  g += `<line x1="${x0}" x2="${x0}" y1="${cy + (A ? 8 : 0)}" y2="${fy}" stroke="var(--ink)" stroke-width="5"/><line x1="${x1}" x2="${x1}" y1="${cy + (A ? 8 : 0)}" y2="${fy}" stroke="var(--ink)" stroke-width="5"/>`;
+  g += `<rect x="${x0 - 4}" y="${wy0}" width="8" height="${wy1 - wy0}" fill="${on('film') ? 'var(--cool)' : '#bfe3f7'}" stroke="var(--ink)" stroke-width="1"/>`;
+  if (on('cross')) { g += `<rect x="${x1 - 4}" y="${wy0}" width="8" height="${(wy1 - wy0) * 0.7}" fill="var(--bg)" stroke="var(--ink)" stroke-width="1"/><path d="M${x0 + 10} ${(wy0 + wy1) / 2} H${x1 - 14}" stroke="var(--cool)" stroke-width="2.5" marker-end="url(#ar)"/>`; }
+  g += `<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--cool)"/></marker></defs>`;
+  if (on('fan')) { const fx = x1, fyy = cy + 22; g += `<circle cx="${fx}" cy="${fyy}" r="9" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><path d="M${fx} ${fyy - 6}Q${fx + 5} ${fyy} ${fx} ${fyy}Q${fx - 5} ${fyy + 6} ${fx} ${fyy + 6}" stroke="var(--ink)" fill="none"/><path d="M${fx + 12} ${fyy} H${fx + 30}" stroke="var(--cool)" stroke-width="2.5" marker-end="url(#ar)"/>`; }
+  if (on('night')) g += `<path d="M${W - 18} ${14} a9 9 0 1 0 6 14 a7 7 0 1 1 -6 -14z" fill="var(--mute)"/>`;
+  // bed
+  const bw = (x1 - x0) * 0.36, bx = on('bed') ? x1 - bw - 10 : x0 + 8, by = fy - 22;
+  g += `<rect x="${bx}" y="${by}" width="${bw}" height="10" rx="2" fill="var(--hot)" opacity=".9"/><rect x="${bx}" y="${by + 10}" width="4" height="12" fill="var(--ink)"/><rect x="${bx + bw - 4}" y="${by + 10}" width="4" height="12" fill="var(--ink)"/><rect x="${bx + 4}" y="${by - 6}" width="14" height="6" rx="2" fill="var(--mute)"/>`;
+  g += `<text x="${bx + bw / 2}" y="${fy + 18}" text-anchor="middle" font-size="13" fill="var(--mute)">เตียง</text><text x="${x0 - 8}" y="${fy + 18}" text-anchor="end" font-size="13" fill="var(--mute)">ตะวันตก</text>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ภาพตัดห้อง ${M.ROOMS[S.room].name}">${g}</svg>`;
+}
+
+function renderRank() {
+  const a = cache.a, max = Math.max(1, ...a.alone.map(x => x.cutDH));
+  const showAC = cache.acBase !== null;
+  $('rankhead').textContent = `เทียบกับห้องเดิม (ความร้อนเกินเกณฑ์ ${fmt(a.base.dhWk)} องศา-ชม./สัปดาห์) ความคุ้มค่าคิดตลอดหน้าร้อน 12 สัปดาห์`;
+  const rows = [...a.alone].sort((p, q) => (q.cutDH / Math.max(q.cost, 1)) - (p.cutDH / Math.max(p.cost, 1)));
+  $('rank').innerHTML = `<thead><tr><th>วิธี</th><th class="n">ลดความร้อนเกิน<br>(องศา-ชม./สัปดาห์)</th><th class="n">ราคา<br>(บาท)</th><th class="n">บาทต่อ 100<br>องศา-ชม.</th>${showAC ? '<th class="n">ค่าไฟแอร์<br>ประหยัด/เดือน</th>' : ''}</tr></thead><tbody>` +
+    rows.map(x => {
+      const ok = x.cutDH > 2, per = ok ? (x.cost === 0 ? 'ฟรี' : fmt(x.cost / (x.cutDH * 12) * 100)) : '-';
+      const fanNote = x.m.id === 'fan' ? `<div class="hint">ค่าไฟพัดลม ~${fmt(0.03 * 24 * 30 * S.elec)} บาท/เดือน</div>` : '';
+      return `<tr><td>${x.m.short}${ok ? '' : '<div class="hint">ไม่ช่วยในห้องนี้</div>'}${fanNote}<div class="bar ${ok ? '' : 'neg'}" style="width:${ok ? Math.max(2, 100 * x.cutDH / max) : 2}%"></div></td><td class="n">${fmt(x.cutDH)}</td><td class="n">${fmt(x.cost)}</td><td class="n">${per}</td>${showAC ? `<td class="n">${x.acSave > 0.2 ? fmt(x.acSave / 3 * 30 / 7 * S.elec) : '-'}</td>` : ''}</tr>`;
+    }).join('') + '</tbody>';
+}
+
+function renderRx() {
+  const a = cache.a, r = M.ROOMS[S.room], d = new Date();
+  const date = `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear() + 543}`;
+  let total = 0;
+  const items = a.plan.map(p => { total += p.cost; return `<li><b>${p.m.name}</b>${p.m.note}<div class="eff">ค่าใช้จ่าย ${p.cost ? fmt(p.cost) + ' บาท' : 'ไม่มีค่าวัสดุ'} · หลังทำข้อนี้ อุณหภูมิสูงสุดที่เตียง ${fmt(p.after.max, 1)}°C เวลาเกินเกณฑ์ ${fmt(p.after.overWk)} ชม./สัปดาห์</div></li>`; }).join('');
+  const last = a.plan.length ? a.plan[a.plan.length - 1].after : a.base;
+  $('rx').innerHTML = `<div class="rxh"><b>ใบสั่งปรับห้อง</b><span>${r.name}<br>เกณฑ์ ${fmt(S.thr, 1)}°C · ${date}</span></div>
+    <p style="font-size:15px">ทำตามลำดับ ข้อแรกคุ้มที่สุด หยุดได้เมื่อถึงงบที่มี</p>
+    ${items ? `<ol>${items}</ol>` : '<p>ไม่มีวิธีที่ช่วยลดความร้อนในห้องนี้ตามค่าที่ตั้งไว้</p>'}
+    <div class="tot"><span>รวมทุกข้อ ${fmt(total)} บาท</span><span>สูงสุดที่เตียง ${fmt(a.base.max, 1)} → ${fmt(last.max, 1)}°C</span></div>
+    <div class="warn">ผลจำลองเบื้องต้น ราคาเป็นราคาตัวอย่าง ไม่ใช่คำแนะนำทางการแพทย์ ถ้าผู้ป่วยซึม สับสน หรือตัวร้อนจัด โทร 1669</div>`;
+}
+
+function renderValid() {
+  const wx = M.weatherBuiltIn();
+  const a = M.simulate('A', [], wx).slice(0, 24), b = M.simulate('B', [], wx).slice(0, 24);
+  const pk = Math.max(...a.map(x => x.Ta));
+  const day = b.filter(x => x.h >= 10 && x.h <= 18), dd = day.reduce((s, x) => s + x.Ta - x.To, 0) / day.length;
+  $('valid').innerHTML = `<thead><tr><th>ตัวชี้วัด</th><th class="n">แบบจำลอง</th><th>ข้อมูลจริง</th></tr></thead><tbody>
+    <tr><td>อากาศในห้องหลังคาเมทัลชีท ช่วงบ่าย</td><td class="n">${fmt(pk, 1)}°C</td><td>39.3°C บ้านคลองเตย [2] ใกล้เคียง</td></tr>
+    <tr><td>อากาศในห้องเทียบนอกบ้าน ช่วงกลางวัน (ห้อง B)</td><td class="n">${dd >= 0 ? '+' : ''}${fmt(dd, 1)}°C</td><td>ต่ำกว่า 0.6-2.5°C บ้านปทุมธานี [3] ไม่ตรง: ห้อง B มีหน้าต่างบานใหญ่หันตะวันตกไม่มีบังแดด</td></tr></tbody>`;
+}
+
+function update(full) {
+  if (full || !cache) analyseAll();
+  const ac = acOpt(), cur = M.simulate(S.room, S.on, S.wx);
+  const sb = M.summarize(cache.base, S.thr), sc = M.summarize(cur, S.thr);
+  const acCur = ac ? M.summarize(M.simulate(S.room, S.on, S.wx, { ac }), S.thr).acKWhWk : 0;
+  kpis(sb, sc, acCur);
+  chartData = { base: cache.base, cur };
+  drawChart(); drawDiagram();
+  if (full) { renderRank(); renderRx(); }
+  $('wxl').textContent = 'อุณหภูมิที่เตียง = เฉลี่ยของอากาศและการแผ่รังสีจากพื้นผิวรอบเตียง · แถบเทาคือ 18:00-06:00 · อากาศ: ' + S.wx.label;
+  $('wxhint').textContent = 'ตอนนี้ใช้: ' + S.wx.label + ' (อัปโหลดไฟล์ EPW กรุงเทพฯ จาก Climate.OneBuilding เพื่อใช้สัปดาห์ร้อนจริง)';
+}
+
+$('rooms').addEventListener('click', e => { const b = e.target.closest('.room'); if (!b) return; S.room = b.dataset.k; S.on = S.on.filter(id => M.MEASURES.find(m => m.id === id).rooms.includes(S.room)); renderRooms(); renderMeasures(); update(true); });
+$('ms').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.id) { S.on = t.checked ? [...S.on, t.dataset.id] : S.on.filter(x => x !== t.dataset.id); update(false); }
+  if (t.dataset.p) { S.prices[t.dataset.p] = Math.max(0, +t.value || 0); renderMeasures(); update(true); }
+});
+$('useplan').onclick = () => { S.on = cache.a.plan.map(p => p.m.id); renderMeasures(); update(false); };
+$('clear').onclick = () => { S.on = []; renderMeasures(); update(false); };
+$('thrsel').onchange = e => { if (e.target.value !== 'c') { $('thr').value = e.target.value; S.thr = +e.target.value; update(true); } else $('thr').focus(); };
+$('thr').onchange = e => { const v = +e.target.value; if (v >= 25 && v <= 40) { S.thr = v; $('thrsel').value = ['30', '31.4', '33'].includes(String(v)) ? String(v) : 'c'; update(true); } };
+$('ac').onchange = e => { S.ac = e.target.value; update(true); };
+$('elec').onchange = e => { S.elec = Math.max(0, +e.target.value || 0); update(true); };
+$('epw').onchange = e => {
+  const f = e.target.files[0]; if (!f) return; $('wxerr').textContent = '';
+  f.text().then(t => { S.wx = M.parseEPW(t); update(true); }).catch(err => { $('wxerr').textContent = 'อ่านไฟล์ไม่ได้: ' + (err.message || 'รูปแบบไม่ถูกต้อง') + ' ใช้ข้อมูลตั้งต้นแทน'; });
+};
+function route() { const rx = location.hash === '#rx'; document.body.classList.toggle('rxonly', rx); $('rxback').hidden = !rx; if (rx) window.scrollTo(0, 0); }
+$('rxview').onclick = () => { location.hash = 'rx'; };
+$('rxclose').onclick = () => { history.replaceState(null, '', location.pathname + location.search); route(); };
+window.addEventListener('hashchange', route);
+
+renderRooms(); renderMeasures(); renderValid();
+S.on = []; update(true);
+S.on = cache.a.plan.slice(0, 3).map(p => p.m.id); renderMeasures(); update(false);
+route();
+}
+</script>
